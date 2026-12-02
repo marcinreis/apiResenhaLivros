@@ -15,16 +15,21 @@ function formatarResenha(row) {
     usuario: { id: row.usuario_id, usuario: row.usuario_nome },
     nota: row.nota,
     texto: row.texto,
+    likes: Number(row.likes || 0),
+    dislikes: Number(row.dislikes || 0),
+    minhaReacao: row.minha_reacao || null,
     criadoEm: row.criado_em,
     atualizadoEm: row.atualizado_em,
   };
 }
 
+const TIPOS_REACAO = ['like', 'dislike'];
+
 // Busca a resenha ou lança 404
-async function obterResenhaOuFalhar(id) {
+async function obterResenhaOuFalhar(id, usuarioLogadoId = null) {
   const resenhaId = Number(id);
   const resenha = Number.isInteger(resenhaId) && resenhaId > 0
-    ? await resenhaModel.buscarPorId(resenhaId)
+    ? await resenhaModel.buscarPorId(resenhaId, usuarioLogadoId)
     : null;
 
   if (!resenha) {
@@ -65,21 +70,21 @@ async function criarResenha({ livroIdExterno, usuarioId, nota, texto }) {
   return formatarResenha(await resenhaModel.buscarPorId(novoId));
 }
 
-// Lista todas as resenhas
-async function listarResenhas() {
-  const rows = await resenhaModel.buscarTodas();
+// Lista todas as resenhas (com a reação do usuário logado, se houver)
+async function listarResenhas(usuarioLogadoId = null) {
+  const rows = await resenhaModel.buscarTodas(usuarioLogadoId);
   return rows.map(formatarResenha);
 }
 
 // Busca uma resenha pelo ID
-async function obterResenha(id) {
-  return formatarResenha(await obterResenhaOuFalhar(id));
+async function obterResenha(id, usuarioLogadoId = null) {
+  return formatarResenha(await obterResenhaOuFalhar(id, usuarioLogadoId));
 }
 
 // Lista as resenhas de um livro junto com a média das notas
-async function listarResenhasPorLivro(livroIdExterno) {
+async function listarResenhasPorLivro(livroIdExterno, usuarioLogadoId = null) {
   const [rows, { media, total }] = await Promise.all([
-    resenhaModel.buscarPorLivro(livroIdExterno),
+    resenhaModel.buscarPorLivro(livroIdExterno, usuarioLogadoId),
     resenhaModel.calcularMediaPorLivro(livroIdExterno),
   ]);
 
@@ -104,7 +109,29 @@ async function deletarResenha(id, usuarioId) {
   await resenhaModel.deletar(resenha.id);
 }
 
+// Dá like ou dislike (ou troca um pelo outro) numa resenha de outro usuário
+async function reagirResenha(id, usuarioId, tipo) {
+  if (!TIPOS_REACAO.includes(tipo)) {
+    throw criarErro(400, 'O campo "tipo" deve ser "like" ou "dislike"');
+  }
+  const resenha = await obterResenhaOuFalhar(id);
+  if (resenha.usuario_id === usuarioId) {
+    throw criarErro(403, 'Você não pode reagir à sua própria resenha');
+  }
+  await resenhaModel.salvarReacao(resenha.id, usuarioId, tipo);
+  return formatarResenha(await resenhaModel.buscarPorId(resenha.id, usuarioId));
+}
+
+// Remove a reação do usuário logado (não faz nada se ele não tinha reagido)
+async function removerReacao(id, usuarioId) {
+  const resenha = await obterResenhaOuFalhar(id);
+  await resenhaModel.removerReacao(resenha.id, usuarioId);
+  return formatarResenha(await resenhaModel.buscarPorId(resenha.id, usuarioId));
+}
+
 module.exports = {
+  reagirResenha,
+  removerReacao,
   criarResenha,
   listarResenhas,
   obterResenha,

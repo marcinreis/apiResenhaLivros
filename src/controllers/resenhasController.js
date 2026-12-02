@@ -19,7 +19,7 @@ async function criar(req, res, next) {
 // GET /resenhas
 async function listar(req, res, next) {
   try {
-    const resenhas = await resenhasService.listarResenhas();
+    const resenhas = await resenhasService.listarResenhas(req.usuario?.id);
     res.json(resenhas);
   } catch (erro) {
     next(erro);
@@ -29,7 +29,7 @@ async function listar(req, res, next) {
 // GET /resenhas/:id
 async function detalhar(req, res, next) {
   try {
-    const resenha = await resenhasService.obterResenha(req.params.id);
+    const resenha = await resenhasService.obterResenha(req.params.id, req.usuario?.id);
     res.json(resenha);
   } catch (erro) {
     next(erro);
@@ -39,7 +39,7 @@ async function detalhar(req, res, next) {
 // GET /livros/:id/resenhas
 async function listarPorLivro(req, res, next) {
   try {
-    const resultado = await resenhasService.listarResenhasPorLivro(req.params.id);
+    const resultado = await resenhasService.listarResenhasPorLivro(req.params.id, req.usuario?.id);
     res.json(resultado);
   } catch (erro) {
     next(erro);
@@ -67,4 +67,24 @@ async function deletar(req, res, next) {
   }
 }
 
-module.exports = { criar, listar, detalhar, listarPorLivro, atualizar, deletar };
+// PUT /resenhas/:id/reacao
+async function reagir(req, res, next) {
+  try {
+    const resenha = await resenhasService.reagirResenha(req.params.id, req.usuario.id, req.body?.tipo);
+    res.json(resenha);
+  } catch (erro) {
+    next(erro);
+  }
+}
+
+// DELETE /resenhas/:id/reacao
+async function removerReacao(req, res, next) {
+  try {
+    const resenha = await resenhasService.removerReacao(req.params.id, req.usuario.id);
+    res.json(resenha);
+  } catch (erro) {
+    next(erro);
+  }
+}
+
+module.exports = { criar, listar, detalhar, listarPorLivro, atualizar, deletar, reagir, removerReacao };

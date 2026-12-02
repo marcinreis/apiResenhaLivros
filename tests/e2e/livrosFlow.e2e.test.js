@@ -194,6 +194,33 @@ describe('Fluxo registrar -> login -> resenha (MySQL real efêmero)', () => {
     expect(media.body.mediaNotas).toBe(4);
   });
 
+  it('likes e dislikes: troca, desfaz, mostra a reação de quem está logado e bloqueia a própria resenha', async () => {
+    const propria = await request(app).put(`/api/resenhas/${resenhaAnaId}/reacao`).set(authAna).send({ tipo: 'like' });
+    expect(propria.status).toBe(403);
+
+    const like = await request(app).put(`/api/resenhas/${resenhaAnaId}/reacao`).set(authBruno).send({ tipo: 'like' });
+    expect(like.status).toBe(200);
+    expect(like.body).toMatchObject({ likes: 1, dislikes: 0, minhaReacao: 'like' });
+
+    // Reagir de novo troca o tipo, sem duplicar
+    const dislike = await request(app).put(`/api/resenhas/${resenhaAnaId}/reacao`).set(authBruno).send({ tipo: 'dislike' });
+    expect(dislike.body).toMatchObject({ likes: 0, dislikes: 1, minhaReacao: 'dislike' });
+
+    const anonimo = await request(app).get(`/api/resenhas/${resenhaAnaId}`);
+    expect(anonimo.body).toMatchObject({ likes: 0, dislikes: 1, minhaReacao: null });
+
+    const doLivro = await request(app).get(`/api/livros/${LIVRO_ID}/resenhas`).set(authBruno);
+    const daAna = doLivro.body.resenhas.find((r) => r.id === resenhaAnaId);
+    expect(daAna).toMatchObject({ dislikes: 1, minhaReacao: 'dislike' });
+
+    const removida = await request(app).delete(`/api/resenhas/${resenhaAnaId}/reacao`).set(authBruno);
+    expect(removida.status).toBe(200);
+    expect(removida.body).toMatchObject({ likes: 0, dislikes: 0, minhaReacao: null });
+
+    // Deixa um like para conferir a exclusão em cascata no próximo teste
+    await request(app).put(`/api/resenhas/${resenhaAnaId}/reacao`).set(authBruno).send({ tipo: 'like' });
+  });
+
   it('DELETE /api/resenhas/:id só permite o autor excluir', async () => {
     const outro = await request(app).delete(`/api/resenhas/${resenhaAnaId}`).set(authBruno);
     expect(outro.status).toBe(403);
@@ -203,5 +230,8 @@ describe('Fluxo registrar -> login -> resenha (MySQL real efêmero)', () => {
 
     const depois = await request(app).get(`/api/resenhas/${resenhaAnaId}`);
     expect(depois.status).toBe(404);
+
+    const [reacoes] = await setupConnection.query('SELECT * FROM reacoes_resenhas WHERE resenha_id = ?', [resenhaAnaId]);
+    expect(reacoes).toHaveLength(0);
   });
 });

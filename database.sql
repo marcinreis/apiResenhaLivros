@@ -5,6 +5,7 @@ CREATE DATABASE IF NOT EXISTS api_resenhas_livros
 USE api_resenhas_livros;
 
 -- Recria as tabelas do zero (apaga os dados existentes)
+DROP TABLE IF EXISTS reacoes_resenhas;
 DROP TABLE IF EXISTS resenhas;
 DROP TABLE IF EXISTS livros;
 DROP TABLE IF EXISTS usuarios;
@@ -36,3 +37,15 @@ CREATE TABLE resenhas (
 
 -- Índice auxiliar para listar resenhas de um livro
 CREATE INDEX idx_resenhas_livro ON resenhas(livro_id_externo);
+
+-- Likes e dislikes: cada usuário tem no máximo uma reação por resenha
+CREATE TABLE reacoes_resenhas (
+  resenha_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  tipo ENUM('like', 'dislike') NOT NULL,
+  criado_em DATETIME DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (resenha_id, usuario_id),
+  FOREIGN KEY (resenha_id) REFERENCES resenhas(id) ON DELETE CASCADE,
+  FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+);

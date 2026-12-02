@@ -55,6 +55,7 @@ A Google Books às vezes responde `503` por instabilidade passageira. Por isso, 
 - Cada usuário pode ter **apenas uma resenha por livro** (outros usuários podem resenhar o mesmo livro).
 - Criar, editar e excluir resenhas exige **autenticação** (usuário e senha → token JWT).
 - Só o autor pode editar ou excluir a própria resenha.
+- Usuários logados podem dar **like ou dislike** nas resenhas de outros usuários (uma reação por resenha; reagir de novo troca o tipo). Não é possível reagir à própria resenha.
 - Usuário: de 3 a 50 caracteres (letras, números, `_` ou `.`). Senha: no mínimo 6 caracteres, guardada com hash bcrypt.
 
 ## Modelagem do banco
@@ -78,9 +79,19 @@ Não existe tabela de livros. Ao criar uma resenha, a API busca o livro na Googl
 - atualizado_em
 - Único: (`usuario_id`, `livro_id_externo`)
 
+### Tabela `reacoes_resenhas`
+- resenha_id (FK → resenhas, apagada junto com a resenha)
+- usuario_id (FK → usuarios)
+- tipo (`like` ou `dislike`)
+- criado_em
+- atualizado_em
+- PK: (`resenha_id`, `usuario_id`) — uma reação por usuário em cada resenha
+
+Para adicionar essa tabela a um banco que já existe sem apagar os dados, rode `migracao-reacoes.sql`.
+
 ## Rotas
 
-Todas as rotas têm o prefixo `/api`. Rotas com 🔒 exigem o header `Authorization: Bearer <token>`.
+Todas as rotas têm o prefixo `/api`. Rotas com 🔒 exigem o header `Authorization: Bearer <token>`. As rotas `GET` de resenhas são públicas, mas, se receberem um token válido, preenchem `minhaReacao` com a reação do usuário logado.
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
@@ -94,6 +105,8 @@ Todas as rotas têm o prefixo `/api`. Rotas com 🔒 exigem o header `Authorizat
 | GET | /resenhas/:id | Detalhes de uma resenha |
 | PUT | /resenhas/:id 🔒 | Edita uma resenha (só o autor) |
 | DELETE | /resenhas/:id 🔒 | Exclui uma resenha (só o autor) |
+| PUT | /resenhas/:id/reacao 🔒 | Dá like ou dislike (ou troca) numa resenha de outro usuário |
+| DELETE | /resenhas/:id/reacao 🔒 | Remove a sua reação |
 
 ### Exemplos
 
@@ -135,6 +148,9 @@ Resposta `201`:
   "usuario": { "id": 1, "usuario": "maria" },
   "nota": 4,
   "texto": "Um livro muito bom de ler.",
+  "likes": 0,
+  "dislikes": 0,
+  "minhaReacao": null,
   "criadoEm": "2026-10-28T12:00:00.000Z",
   "atualizadoEm": "2026-10-28T12:00:00.000Z"
 }
@@ -150,15 +166,23 @@ Sem resenhas, `mediaNotas` vem `null` e `totalResenhas` vem `0`.
 
 **Excluir resenha** — `DELETE /api/resenhas/10` 🔒 → `204` sem corpo
 
+**Reagir a uma resenha** — `PUT /api/resenhas/10/reacao` 🔒
+```json
+{ "tipo": "like" }
+```
+Resposta `200`: a resenha atualizada, com `likes`, `dislikes` e `minhaReacao` (`"like"`, `"dislike"` ou `null`).
+
+**Remover reação** — `DELETE /api/resenhas/10/reacao` 🔒 → `200` com a resenha atualizada
+
 ### Erros
 
 Todos os erros seguem o formato `{ "erro": "mensagem" }`.
 
 | Status | Quando |
 |--------|--------|
-| 400 | Dados inválidos (nota, texto, usuário, senha, JSON malformado, busca vazia) |
+| 400 | Dados inválidos (nota, texto, usuário, senha, tipo de reação, JSON malformado, busca vazia) |
 | 401 | Token ausente, inválido ou expirado; usuário ou senha incorretos |
-| 403 | Tentativa de editar/excluir resenha de outro usuário |
+| 403 | Tentativa de editar/excluir resenha de outro usuário; reagir à própria resenha |
 | 404 | Livro, resenha ou rota não encontrados |
 | 409 | Usuário já cadastrado; usuário já resenhou este livro |
 | 502 | Falha na API externa de livros |
@@ -185,6 +209,7 @@ Para testar manualmente com `curl`, veja [docs/teste-manual-com-mysql.md](docs/t
 - [x] Modelar e criar as tabelas
 - [x] Rotas de busca de livros (proxy)
 - [x] CRUD de resenhas
+- [x] Likes e dislikes em resenhas
 - [x] Validação de entrada
 - [x] Autenticação
 - [x] Testes automatizados (unitários, integração e e2e com MySQL real)

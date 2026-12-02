@@ -180,3 +180,73 @@ describe('Fluxo de sucesso', () => {
     expect(res.status).toBe(204);
   });
 });
+
+describe('Reações (likes e dislikes)', () => {
+  it.each([
+    ['PUT', '/api/resenhas/10/reacao'],
+    ['DELETE', '/api/resenhas/10/reacao'],
+  ])('%s %s sem token retorna 401', async (metodo, rota) => {
+    const res = await request(app)[metodo.toLowerCase()](rota).send({ tipo: 'like' });
+    expect(res.status).toBe(401);
+  });
+
+  it('PUT /api/resenhas/:id/reacao com tipo inválido retorna 400 sem consultar o banco', async () => {
+    const res = await request(app).put('/api/resenhas/10/reacao').set(auth).send({ tipo: 'amei' });
+    expect(res.status).toBe(400);
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
+  it('PUT /api/resenhas/:id/reacao na própria resenha retorna 403', async () => {
+    db.query.mockResolvedValueOnce([[LINHA_RESENHA]]); // resenha da própria ana (id 2)
+
+    const res = await request(app).put('/api/resenhas/10/reacao').set(auth).send({ tipo: 'like' });
+
+    expect(res.status).toBe(403);
+  });
+
+  it('PUT /api/resenhas/:id/reacao salva o like e devolve as contagens', async () => {
+    const deOutro = { ...LINHA_RESENHA, usuario_id: 99, usuario_nome: 'bruno' };
+    db.query
+      .mockResolvedValueOnce([[deOutro]]) // buscarPorId
+      .mockResolvedValueOnce([{ affectedRows: 1 }]) // salvarReacao
+      .mockResolvedValueOnce([[{ ...deOutro, likes: 1, dislikes: 0, minha_reacao: 'like' }]]); // buscarPorId
+
+    const res = await request(app).put('/api/resenhas/10/reacao').set(auth).send({ tipo: 'like' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: 10, likes: 1, dislikes: 0, minhaReacao: 'like' });
+    expect(db.query.mock.calls[1][1]).toEqual([10, 2, 'like']);
+  });
+
+  it('DELETE /api/resenhas/:id/reacao remove a reação', async () => {
+    const deOutro = { ...LINHA_RESENHA, usuario_id: 99 };
+    db.query
+      .mockResolvedValueOnce([[deOutro]])
+      .mockResolvedValueOnce([{ affectedRows: 1 }])
+      .mockResolvedValueOnce([[deOutro]]);
+
+    const res = await request(app).delete('/api/resenhas/10/reacao').set(auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ likes: 0, dislikes: 0, minhaReacao: null });
+  });
+
+  it('GET /api/resenhas usa o usuário do token para preencher minhaReacao', async () => {
+    db.query.mockResolvedValueOnce([[{ ...LINHA_RESENHA, likes: 2, minha_reacao: 'dislike' }]]);
+
+    const res = await request(app).get('/api/resenhas').set(auth);
+
+    expect(res.status).toBe(200);
+    expect(db.query.mock.calls[0][1]).toEqual([2]);
+    expect(res.body[0]).toMatchObject({ likes: 2, minhaReacao: 'dislike' });
+  });
+
+  it('GET /api/resenhas com token inválido continua público (anônimo)', async () => {
+    db.query.mockResolvedValueOnce([[LINHA_RESENHA]]);
+
+    const res = await request(app).get('/api/resenhas').set('Authorization', 'Bearer token-falso');
+
+    expect(res.status).toBe(200);
+    expect(db.query.mock.calls[0][1]).toEqual([null]);
+  });
+});

@@ -967,6 +967,252 @@
           }
         },
         {
+          "name": "Reação sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Retorna mensagem de erro', () => pm.expect(pm.response.json().erro).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"like\"\n}"
+            },
+            "url": "{{baseUrl}}/api/resenhas/{{resenhaId}}/reacao"
+          }
+        },
+        {
+          "name": "Reação com tipo inválido -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Retorna mensagem de erro', () => pm.expect(pm.response.json().erro).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token2}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"amei\"\n}"
+            },
+            "url": "{{baseUrl}}/api/resenhas/{{resenhaId}}/reacao"
+          }
+        },
+        {
+          "name": "Reação na própria resenha -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Retorna mensagem de erro', () => pm.expect(pm.response.json().erro).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token1}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"like\"\n}"
+            },
+            "url": "{{baseUrl}}/api/resenhas/{{resenhaId}}/reacao"
+          }
+        },
+        {
+          "name": "Reação em resenha inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Retorna mensagem de erro', () => pm.expect(pm.response.json().erro).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token2}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"like\"\n}"
+            },
+            "url": "{{baseUrl}}/api/resenhas/999999999/reacao"
+          }
+        },
+        {
+          "name": "Reação: like (usuário 2 na resenha 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('1 like, 0 dislikes', () => { pm.expect(r.likes).to.eql(1); pm.expect(r.dislikes).to.eql(0); });",
+                  "pm.test('minhaReacao = like', () => pm.expect(r.minhaReacao).to.eql('like'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token2}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"like\"\n}"
+            },
+            "url": "{{baseUrl}}/api/resenhas/{{resenhaId}}/reacao"
+          }
+        },
+        {
+          "name": "Reação: trocar para dislike",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('0 likes, 1 dislike (troca sem duplicar)', () => { pm.expect(r.likes).to.eql(0); pm.expect(r.dislikes).to.eql(1); });",
+                  "pm.test('minhaReacao = dislike', () => pm.expect(r.minhaReacao).to.eql('dislike'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token2}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"dislike\"\n}"
+            },
+            "url": "{{baseUrl}}/api/resenhas/{{resenhaId}}/reacao"
+          }
+        },
+        {
+          "name": "Reação: resenha vista sem login não traz minhaReacao",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Contagem pública', () => pm.expect(r.dislikes).to.eql(1));",
+                  "pm.test('minhaReacao nula', () => pm.expect(r.minhaReacao).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/resenhas/{{resenhaId}}"
+          }
+        },
+        {
+          "name": "Reação: remover",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Sem reações', () => { pm.expect(r.likes).to.eql(0); pm.expect(r.dislikes).to.eql(0); pm.expect(r.minhaReacao).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token2}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/resenhas/{{resenhaId}}/reacao"
+          }
+        },
+        {
           "name": "Excluir resenha de outro usuário -> 403",
           "event": [
             {

@@ -60,6 +60,9 @@ describe('criarResenha', () => {
       usuario: { id: 2, usuario: 'ana' },
       nota: 4,
       texto: TEXTO_VALIDO,
+      likes: 0,
+      dislikes: 0,
+      minhaReacao: null,
       criadoEm: '2026-10-28T12:00:00.000Z',
       atualizadoEm: '2026-10-28T12:00:00.000Z',
     });
@@ -95,8 +98,18 @@ describe('obterResenha', () => {
 
     const resenha = await resenhasService.obterResenha('10');
 
-    expect(resenhaModel.buscarPorId).toHaveBeenCalledWith(10);
+    expect(resenhaModel.buscarPorId).toHaveBeenCalledWith(10, null);
     expect(resenha).toMatchObject({ id: 10, nota: 4, usuario: { id: 2, usuario: 'ana' } });
+  });
+
+  it('converte as contagens de reações e inclui a reação do usuário logado', async () => {
+    // O mysql2 devolve COUNT() de subconsulta como número ou string, dependendo da versão
+    resenhaModel.buscarPorId.mockResolvedValue(linhaResenha({ likes: '3', dislikes: 1, minha_reacao: 'like' }));
+
+    const resenha = await resenhasService.obterResenha(10, 7);
+
+    expect(resenhaModel.buscarPorId).toHaveBeenCalledWith(10, 7);
+    expect(resenha).toMatchObject({ likes: 3, dislikes: 1, minhaReacao: 'like' });
   });
 
   it('lança 404 quando a resenha não existe', async () => {
@@ -196,5 +209,58 @@ describe('deletarResenha', () => {
     await resenhasService.deletarResenha(10, 2);
 
     expect(resenhaModel.deletar).toHaveBeenCalledWith(10);
+  });
+});
+
+describe('reagirResenha', () => {
+  it.each([undefined, '', 'amei', 'LIKE'])('lança 400 para o tipo inválido %p sem consultar o banco', async (tipo) => {
+    await expect(resenhasService.reagirResenha(10, 7, tipo)).rejects.toMatchObject({ status: 400 });
+    expect(resenhaModel.buscarPorId).not.toHaveBeenCalled();
+  });
+
+  it('lança 404 quando a resenha não existe', async () => {
+    resenhaModel.buscarPorId.mockResolvedValue(null);
+
+    await expect(resenhasService.reagirResenha(999, 7, 'like')).rejects.toMatchObject({ status: 404 });
+    expect(resenhaModel.salvarReacao).not.toHaveBeenCalled();
+  });
+
+  it('lança 403 quando o usuário reage à própria resenha', async () => {
+    resenhaModel.buscarPorId.mockResolvedValue(linhaResenha({ usuario_id: 7 }));
+
+    await expect(resenhasService.reagirResenha(10, 7, 'like')).rejects.toMatchObject({ status: 403 });
+    expect(resenhaModel.salvarReacao).not.toHaveBeenCalled();
+  });
+
+  it('salva a reação e devolve a resenha com as contagens atualizadas', async () => {
+    resenhaModel.buscarPorId
+      .mockResolvedValueOnce(linhaResenha())
+      .mockResolvedValueOnce(linhaResenha({ likes: 0, dislikes: 1, minha_reacao: 'dislike' }));
+
+    const resultado = await resenhasService.reagirResenha('10', 7, 'dislike');
+
+    expect(resenhaModel.salvarReacao).toHaveBeenCalledWith(10, 7, 'dislike');
+    expect(resenhaModel.buscarPorId).toHaveBeenLastCalledWith(10, 7);
+    expect(resultado).toMatchObject({ id: 10, likes: 0, dislikes: 1, minhaReacao: 'dislike' });
+  });
+});
+
+describe('removerReacao', () => {
+  it('lança 404 quando a resenha não existe', async () => {
+    resenhaModel.buscarPorId.mockResolvedValue(null);
+
+    await expect(resenhasService.removerReacao(999, 7)).rejects.toMatchObject({ status: 404 });
+    expect(resenhaModel.removerReacao).not.toHaveBeenCalled();
+  });
+
+  it('remove a reação do usuário e devolve a resenha sem reação', async () => {
+    resenhaModel.buscarPorId
+      .mockResolvedValueOnce(linhaResenha({ likes: 1, minha_reacao: 'like' }))
+      .mockResolvedValueOnce(linhaResenha());
+
+    const resultado = await resenhasService.removerReacao(10, 7);
+
+    expect(resenhaModel.removerReacao).toHaveBeenCalledWith(10, 7);
+    expect(resultado).toMatchObject({ likes: 0, dislikes: 0, minhaReacao: null });
   });
 });

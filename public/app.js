@@ -8,6 +8,7 @@ const SORTS = {
   antigas: (a, b) => byRecent(b, a),
   'maior-nota': (a, b) => Number(b.nota) - Number(a.nota) || byRecent(a, b),
   'menor-nota': (a, b) => Number(a.nota) - Number(b.nota) || byRecent(a, b),
+  'mais-curtidas': (a, b) => Number(b.likes || 0) - Number(a.likes || 0) || byRecent(a, b),
 };
 
 // Cada lista de resenhas (comunidade e perfil) tem seu filtro, ordenação e paginação.
@@ -132,6 +133,20 @@ function starIcon() {
   return svg;
 }
 
+function thumbIcon(down = false) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  if (down) svg.classList.add('thumb-down');
+  for (const d of ['M7 10v12', 'M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z']) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 function ratingDisplay(value) {
   const row = node('span', 'rating');
   const rating = Number(value);
@@ -238,7 +253,13 @@ function saveSession(result) {
   sessionStorage.setItem(STORAGE.user, JSON.stringify(result.usuario));
   updateAccount();
   setView({ scroll: false });
-  if ($('#book-dialog').open) renderBookReviews();
+  refreshAfterSessionChange();
+}
+
+// Recarrega as resenhas para trazer (ou limpar) a reação do usuário em cada uma
+function refreshAfterSessionChange() {
+  loadReviews();
+  if ($('#book-dialog').open && state.selectedBook) openBook(state.selectedBook);
 }
 
 function clearSession() {
@@ -249,7 +270,7 @@ function clearSession() {
   updateAccount();
   if (location.hash === '#perfil') location.hash = '#resenhas';
   else setView({ scroll: false });
-  if ($('#book-dialog').open) renderBookReviews();
+  refreshAfterSessionChange();
 }
 
 function logout() {
@@ -510,7 +531,7 @@ function reviewRow(review, inBook = false) {
   }
   const date = dateLabel(review.criadoEm);
   if (date) meta.append(node('span', '', date));
-  body.append(meta, node('p', '', review.texto));
+  body.append(meta, node('p', '', review.texto), reactionBar(review));
   row.append(body);
 
   const actions = node('div', 'review-actions');
@@ -526,6 +547,76 @@ function reviewRow(review, inBook = false) {
   row.append(actions);
   if (inBook) row.classList.add('in-book');
   return row;
+}
+
+/* ---------- Likes e dislikes ---------- */
+
+const REACTIONS = {
+  like: { field: 'likes', label: 'Gostei' },
+  dislike: { field: 'dislikes', label: 'Não gostei' },
+};
+
+function reactionBar(review) {
+  const bar = node('div', 'review-reactions');
+  const own = state.user && sameId(review.usuario?.id, state.user.id);
+  for (const [tipo, { field, label }] of Object.entries(REACTIONS)) {
+    const count = Number(review[field] || 0);
+    if (own) {
+      // Na própria resenha, só a contagem (a API não deixa reagir)
+      const item = node('span', 'reaction-button reaction-readonly');
+      item.title = 'Reações à sua resenha';
+      item.append(thumbIcon(tipo === 'dislike'), node('span', 'sr-only', `${label}:`), node('span', '', count));
+      bar.append(item);
+      continue;
+    }
+    const pressed = review.minhaReacao === tipo;
+    const button = node('button', 'reaction-button');
+    button.type = 'button';
+    button.dataset.tipo = tipo;
+    button.title = pressed ? `Remover “${label}”` : label;
+    button.setAttribute('aria-pressed', String(pressed));
+    button.setAttribute('aria-label', `${label} (${count})`);
+    button.append(thumbIcon(tipo === 'dislike'), node('span', '', count));
+    button.addEventListener('click', () => react(review, tipo, bar));
+    bar.append(button);
+  }
+  return bar;
+}
+
+// Atualiza a mesma resenha em todas as listas carregadas
+function syncReview(review, updated) {
+  const changes = { likes: updated.likes, dislikes: updated.dislikes, minhaReacao: updated.minhaReacao };
+  Object.assign(review, changes);
+  for (const list of [state.reviews, state.selectedBookReviews]) {
+    const match = list.find((item) => sameId(item.id, updated.id));
+    if (match) Object.assign(match, changes);
+  }
+}
+
+async function react(review, tipo, bar) {
+  if (!state.user) {
+    openAuth('login');
+    showToast('Entre para reagir às resenhas.');
+    return;
+  }
+  bar.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+  const undo = review.minhaReacao === tipo;
+  try {
+    const updated = await api(`/resenhas/${encodeURIComponent(review.id)}/reacao`, undo
+      ? { method: 'DELETE' }
+      : { method: 'PUT', body: JSON.stringify({ tipo }) });
+    syncReview(review, updated);
+    if (!bar.isConnected) return;
+    const fresh = reactionBar(review);
+    bar.replaceWith(fresh);
+    fresh.querySelector(`[data-tipo="${tipo}"]`)?.focus();
+    // Reagiu dentro do detalhe do livro: atualiza também a lista por trás
+    if (fresh.closest('#book-dialog')) renderReviews();
+    else if (state.view === 'perfil') renderProfileStats(state.reviews.filter((item) => sameId(item.usuario?.id, profileUser()?.id)));
+  } catch (error) {
+    showToast(error.message);
+    bar.querySelectorAll('button').forEach((button) => { button.disabled = false; });
+  }
 }
 
 /* ---------- Perfil ---------- */
@@ -559,6 +650,9 @@ function renderProfileStats(reviews) {
     average.append(node('small', '', '/ 5'));
   } else average.textContent = '—';
   root.append(statCell('Nota média', average));
+
+  const likes = reviews.reduce((sum, review) => sum + Number(review.likes || 0), 0);
+  root.append(statCell('Curtidas recebidas', ready ? likes : '—'));
 
   const latest = ready && total ? [...reviews].sort(byRecent)[0] : null;
   const latestValue = node('div', 'stat-value stat-date', latest ? dateLabel(latest.criadoEm) || '—' : '—');
@@ -666,10 +760,6 @@ function renderBookDetail(summary, reviewsError) {
     reviews.append(list);
   }
   root.append(reviews);
-}
-
-function renderBookReviews() {
-  if ($('#book-dialog').open && state.selectedBook) renderBookDetail(state.selectedBookSummary, null);
 }
 
 /* ---------- Autenticação ---------- */
