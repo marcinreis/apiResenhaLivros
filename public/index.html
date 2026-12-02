@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="Busque livros, leia resenhas e publique suas impressões." />
+    <title>Margem — livros e resenhas</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <div class="site-shell">
+      <header class="site-header">
+        <a class="wordmark" href="#explorar" aria-label="Margem, início">margem<span class="wordmark-stop">.</span></a>
+        <nav class="main-nav" aria-label="Navegação principal">
+          <a href="#explorar" data-nav="explorar" class="active">Explorar</a>
+          <a href="#resenhas" data-nav="resenhas">Resenhas</a>
+          <a href="#minhas" data-nav="minhas" id="my-reviews-link" hidden>Minhas resenhas</a>
+        </nav>
+        <button class="account-button" id="account-button" type="button">Entrar</button>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow">Livros e resenhas</p>
+            <h1 id="hero-title">Uma leitura<br /><span>puxa outra.</span></h1>
+            <p class="hero-description">Encontre um livro, descubra outras opiniões e registre a sua.</p>
+          </div>
+          <div class="hero-side" aria-hidden="true"><span>Leia</span><span>Reflita</span><span>Compartilhe</span></div>
+        </section>
+
+        <section class="workspace" id="explorar-section" aria-labelledby="search-title">
+          <div class="section-heading">
+            <div><p class="eyebrow">Catálogo</p><h2 id="search-title">Encontre seu próximo livro</h2></div>
+            <p>Busque por título ou autor.</p>
+          </div>
+          <form id="search-form" class="search-form" role="search">
+            <label class="sr-only" for="search-input">Título ou autor</label>
+            <input id="search-input" name="busca" type="search" placeholder="Título ou autor" autocomplete="off" required />
+            <button type="submit">Buscar</button>
+          </form>
+          <div id="search-state" class="inline-state" aria-live="polite">Digite um título ou autor para começar.</div>
+          <div id="search-results" class="book-grid" aria-live="polite"></div>
+        </section>
+
+        <section class="workspace reviews-section" id="reviews-section" aria-labelledby="reviews-title">
+          <div class="section-heading">
+            <div><p class="eyebrow" id="reviews-eyebrow">Da comunidade</p><h2 id="reviews-title">Resenhas recentes</h2></div>
+            <button class="text-button" id="refresh-button" type="button">Atualizar lista</button>
+          </div>
+          <div id="reviews-state" class="inline-state" aria-live="polite">Carregando resenhas…</div>
+          <div id="reviews-list" class="review-list"></div>
+        </section>
+      </main>
+
+      <footer class="site-footer"><span>margem.</span><span>Livros e resenhas em um só lugar.</span></footer>
+    </div>
+
+    <dialog id="book-dialog" class="panel-dialog" aria-labelledby="book-title">
+      <div class="dialog-head"><span class="eyebrow">Livro</span><button class="close-button" type="button" data-close="book-dialog" aria-label="Fechar">Fechar</button></div>
+      <div id="book-content"></div>
+    </dialog>
+
+    <dialog id="auth-dialog" class="small-dialog" aria-labelledby="auth-title">
+      <div class="dialog-head"><span class="eyebrow">Conta</span><button class="close-button" type="button" data-close="auth-dialog" aria-label="Fechar">Fechar</button></div>
+      <h2 id="auth-title">Entrar</h2>
+      <p id="auth-intro" class="dialog-intro">Entre para publicar e editar suas resenhas.</p>
+      <form id="auth-form" class="stack-form">
+        <label>Usuário<input id="auth-user" name="usuario" required minlength="3" maxlength="50" pattern="[A-Za-z0-9_.]+" autocomplete="username" /></label>
+        <label>Senha<input id="auth-password" name="senha" type="password" required minlength="6" autocomplete="current-password" /></label>
+        <p class="form-error" id="auth-error" role="alert" hidden></p>
+        <button class="primary-button" type="submit" id="auth-submit">Entrar</button>
+      </form>
+      <button class="switch-button" id="auth-switch" type="button">Criar conta</button>
+    </dialog>
+
+    <dialog id="review-dialog" class="small-dialog" aria-labelledby="review-form-title">
+      <div class="dialog-head"><span class="eyebrow">Sua opinião</span><button class="close-button" type="button" data-close="review-dialog" aria-label="Fechar">Fechar</button></div>
+      <h2 id="review-form-title">Escrever resenha</h2>
+      <p id="review-book-name" class="dialog-intro"></p>
+      <form id="review-form" class="stack-form">
+        <fieldset class="rating-field"><legend>Nota</legend><div id="rating-buttons" class="rating-buttons" role="group" aria-label="Nota de 0 a 5"></div></fieldset>
+        <label>Resenha<textarea id="review-text" name="texto" required minlength="10" maxlength="2000" rows="7" placeholder="Escreva pelo menos 10 caracteres."></textarea></label>
+        <div class="form-foot"><span id="character-count">0 / 2000</span><span>Uma resenha por livro</span></div>
+        <p class="form-error" id="review-error" role="alert" hidden></p>
+        <button class="primary-button" type="submit" id="review-submit">Publicar resenha</button>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 require('dotenv').config();
 
 const express = require('express');
+const path = require('path');
 const routes = require('./routes/routes');
 const errorHandler = require('./middlewares/errorHandler');
 
@@ -11,6 +12,9 @@ app.use(express.json());
 
 // Rotas principais da API
 app.use('/api', routes);
+
+// O cliente usa a mesma origem da API, sem exigir configuração de CORS.
+app.use('/app', express.static(path.join(__dirname, '..', 'public')));
 
 // Rota de verificação simples
 app.get('/', (req, res) => {
